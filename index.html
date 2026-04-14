@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Color Comparison Tool</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, sans-serif;
+      background: #1a1a1a;
+      color: #e0e0e0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    header {
+      padding: 10px 16px;
+      background: #111;
+      border-bottom: 1px solid #333;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+
+    header h1 { font-size: 14px; font-weight: 600; color: #ccc; letter-spacing: 0.05em; text-transform: uppercase; }
+
+    .main {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      width: 240px;
+      flex-shrink: 0;
+      background: #222;
+      border-right: 1px solid #333;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .sidebar-section {
+      padding: 12px;
+      border-bottom: 1px solid #333;
+    }
+
+    .sidebar-section label {
+      display: block;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #888;
+      margin-bottom: 6px;
+    }
+
+    textarea#hex-input {
+      width: 100%;
+      height: 90px;
+      background: #111;
+      border: 1px solid #444;
+      border-radius: 4px;
+      color: #e0e0e0;
+      font-family: monospace;
+      font-size: 12px;
+      padding: 6px 8px;
+      resize: none;
+      outline: none;
+    }
+    textarea#hex-input:focus { border-color: #666; }
+
+    .btn-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    button {
+      flex: 1;
+      padding: 6px 0;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .btn-primary { background: #4a6fa5; color: #fff; }
+    .btn-primary:hover { background: #5a82bd; }
+    .btn-secondary { background: #333; color: #ccc; }
+    .btn-secondary:hover { background: #444; }
+    .btn-danger { background: #7a3030; color: #fcc; }
+    .btn-danger:hover { background: #9a3030; }
+
+    /* swatch size slider */
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .slider-row input[type=range] {
+      flex: 1;
+      accent-color: #4a6fa5;
+    }
+    .slider-row span { font-size: 11px; color: #888; min-width: 28px; text-align: right; }
+
+    /* swatch grid */
+    .swatches-wrapper {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+    }
+
+    #swatch-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .swatch {
+      border-radius: 3px;
+      cursor: grab;
+      position: relative;
+      flex-shrink: 0;
+      /* size set via JS */
+    }
+    .swatch:active { cursor: grabbing; }
+    .swatch-label {
+      position: absolute;
+      bottom: calc(100% + 4px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,0.85);
+      color: #fff;
+      font-size: 10px;
+      white-space: nowrap;
+      padding: 2px 5px;
+      border-radius: 3px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.1s;
+    }
+    .swatch:hover .swatch-label { opacity: 1; }
+
+    /* ── Canvas area ── */
+    .canvas-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+      background: #141414;
+      cursor: default;
+    }
+    .canvas-area.image-ready { cursor: grab; }
+    .canvas-area.panning     { cursor: grabbing; }
+
+    .drop-zone {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      border: 2px dashed #444;
+      border-radius: 8px;
+      padding: 40px 60px;
+      color: #666;
+      font-size: 14px;
+      text-align: center;
+    }
+    .drop-zone.drag-over { border-color: #4a6fa5; color: #99b8e0; }
+    .drop-zone input[type=file] { display: none; }
+    .drop-zone button { padding: 8px 18px; flex: unset; }
+
+    #url-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+      width: 100%;
+    }
+    #url-row input {
+      flex: 1;
+      background: #111;
+      border: 1px solid #444;
+      border-radius: 4px;
+      color: #e0e0e0;
+      font-size: 12px;
+      padding: 6px 8px;
+      outline: none;
+    }
+    #url-row input:focus { border-color: #666; }
+    #url-row button { flex: unset; padding: 6px 12px; }
+
+    #image-container {
+      display: none;
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    #target-image {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    /* hidden canvas for pixel sampling */
+    #pixel-canvas { display: none; }
+
+    /* ── Pin overlay ── */
+    #pin-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      box-shadow: 0 1px 5px rgba(0,0,0,0.8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 8px;
+      font-weight: 700;
+      color: #fff;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.9);
+      cursor: default;
+      pointer-events: auto;
+    }
+
+    .pin-tooltip {
+      position: absolute;
+      bottom: calc(100% + 6px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,0.9);
+      color: #fff;
+      font-size: 10px;
+      font-family: monospace;
+      white-space: nowrap;
+      padding: 3px 6px;
+      border-radius: 3px;
+      display: none;
+      pointer-events: none;
+    }
+    .pin:hover .pin-tooltip { display: block; }
+
+    /* ── Pairs list ── */
+    .pairs-wrapper {
+      border-top: 1px solid #333;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      flex-shrink: 0;
+      max-height: 220px;
+    }
+
+    .pairs-header {
+      padding: 8px 12px 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .pairs-header span {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #888;
+    }
+
+    .pairs-header button {
+      flex: unset;
+      padding: 2px 8px;
+      font-size: 10px;
+    }
+
+    #pairs-list {
+      overflow-y: auto;
+      padding: 0 8px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .pair-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: #1a1a1a;
+      border-radius: 4px;
+      padding: 4px 6px;
+    }
+
+    .pair-index {
+      font-size: 9px;
+      color: #555;
+      font-family: monospace;
+      min-width: 14px;
+    }
+
+    .pair-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      flex-shrink: 0;
+      border: 1px solid #444;
+    }
+
+    .pair-hex {
+      font-size: 10px;
+      font-family: monospace;
+      color: #ccc;
+      flex: 1;
+    }
+
+    .pair-arrow {
+      font-size: 10px;
+      color: #555;
+    }
+
+    .pair-remove {
+      background: none;
+      border: none;
+      color: #555;
+      font-size: 12px;
+      cursor: pointer;
+      padding: 0 2px;
+      flex: unset;
+      line-height: 1;
+    }
+    .pair-remove:hover { color: #c66; }
+
+    /* ── Floating drag swatch ── */
+    #drag-ghost {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+    }
+
+    #drag-ghost .ghost-swatch {
+      background: transparent;
+      outline-offset: 0px;
+    }
+
+    #drag-ghost .ghost-labels {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      margin-top: 6px;
+    }
+
+    #drag-ghost .ghost-label-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    #drag-ghost .ghost-label-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    #drag-ghost .ghost-label {
+      background: rgba(0,0,0,0.85);
+      color: #fff;
+      font-size: 10px;
+      font-family: monospace;
+      white-space: nowrap;
+      padding: 2px 5px;
+      border-radius: 3px;
+    }
+
+    /* ── Bottom bar ── */
+    .bottom-bar {
+      padding: 8px 14px;
+      background: #111;
+      border-top: 1px solid #333;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    #status {
+      flex: 1;
+      font-size: 11px;
+      color: #666;
+      font-family: monospace;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Color Comparison Tool</h1>
+</header>
+
+<div class="main">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+
+    <div class="sidebar-section">
+      <label>Hex Colors (one per line or comma-separated)</label>
+      <textarea id="hex-input" placeholder="#FF5733&#10;#3498DB&#10;AABB00"></textarea>
+      <div class="btn-row">
+        <button class="btn-primary" onclick="buildSwatches()">Apply</button>
+        <button class="btn-secondary" onclick="clearSwatches()">Clear</button>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <label>Swatch Size</label>
+      <div class="slider-row">
+        <input type="range" id="swatch-size" min="4" max="50" value="28" oninput="resizeSwatches(this.value)" />
+        <span id="size-label">28px</span>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <label>Cursor Borders</label>
+      <div style="font-size:11px;color:#aaa;margin-bottom:4px;">Inner — swatch color</div>
+      <div class="slider-row">
+        <input type="range" id="inner-border" min="1" max="20" value="5" oninput="updateBorderLabel('inner-border','inner-label',this.value)" />
+        <span id="inner-label">5px</span>
+      </div>
+      <div style="font-size:11px;color:#aaa;margin:6px 0 4px;">Outer — image color</div>
+      <div class="slider-row">
+        <input type="range" id="outer-border" min="1" max="20" value="5" oninput="updateBorderLabel('outer-border','outer-label',this.value)" />
+        <span id="outer-label">5px</span>
+      </div>
+    </div>
+
+    <div class="swatches-wrapper">
+      <div id="swatch-grid"></div>
+    </div>
+
+    <div class="pairs-wrapper" id="pairs-wrapper" style="display:none;">
+      <div class="pairs-header">
+        <span>Pinned Pairs</span>
+        <button class="btn-secondary" onclick="clearPins()">Clear</button>
+      </div>
+      <div id="pairs-list"></div>
+    </div>
+
+  </aside>
+
+  <!-- Image area -->
+  <main class="canvas-area" id="canvas-area">
+
+    <div class="drop-zone" id="drop-zone">
+      <div>Drop an image here</div>
+      <button class="btn-primary" onclick="document.getElementById('file-input').click()">Browse File</button>
+      <input type="file" id="file-input" accept="image/*" onchange="loadFile(this)" />
+      <div id="url-row">
+        <input type="text" id="url-input" placeholder="…or paste an image URL" />
+        <button class="btn-primary" onclick="loadUrl()">Load</button>
+      </div>
+    </div>
+
+    <div id="image-container">
+      <img id="target-image" alt="target" crossorigin="anonymous" />
+    </div>
+
+    <div id="pin-overlay"></div>
+
+    <canvas id="pixel-canvas"></canvas>
+
+  </main>
+
+</div>
+
+<!-- Bottom bar -->
+<div class="bottom-bar">
+  <span id="status">No image loaded.</span>
+  <span id="zoom-label" style="font-size:11px;color:#666;font-family:monospace;"></span>
+  <button class="btn-secondary" id="btn-fit" onclick="fitImage()" style="display:none;">Fit</button>
+  <button class="btn-danger" onclick="resetAll()">Reset</button>
+  <button class="btn-secondary" onclick="savePalette()">Save Palette</button>
+</div>
+
+<!-- Floating drag ghost -->
+<div id="drag-ghost">
+  <div class="ghost-swatch" id="ghost-swatch"></div>
+  <div class="ghost-labels">
+    <div class="ghost-label-row">
+      <div class="ghost-label-dot" id="ghost-dot-swatch"></div>
+      <div class="ghost-label" id="ghost-hex-label"></div>
+    </div>
+    <div class="ghost-label-row">
+      <div class="ghost-label-dot" id="ghost-dot-pixel"></div>
+      <div class="ghost-label" id="ghost-pixel-label">—</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ── State ──────────────────────────────────────────────────────────────────
+  let swatchColors = [];
+  let swatchSize = 28;
+  let innerBorderW = 5;
+  let outerBorderW = 5;
+  let imageLoaded = false;
+  let pixelCtx = null;
+  let imgNaturalW = 0, imgNaturalH = 0;
+
+  // zoom / pan
+  let zoom = 1, panX = 0, panY = 0;
+  let panning = false, panStartX = 0, panStartY = 0, panOriginX = 0, panOriginY = 0;
+
+  // swatch drag state
+  let dragging = false;
+  let dragColor = null;
+  let lastCursorX = 0, lastCursorY = 0;
+  let lastPixel = null; // pixel under cursor while dragging
+
+  // pins
+  let pins = [];
+  let pinCounter = 0;
+
+  const pinOverlay  = document.getElementById('pin-overlay');
+  const pairsList   = document.getElementById('pairs-list');
+  const pairsWrapper = document.getElementById('pairs-wrapper');
+
+  const ghost         = document.getElementById('drag-ghost');
+  const ghostSwatch   = document.getElementById('ghost-swatch');
+  const ghostHexLbl   = document.getElementById('ghost-hex-label');
+  const ghostPixLbl   = document.getElementById('ghost-pixel-label');
+  const ghostDotSwatch = document.getElementById('ghost-dot-swatch');
+  const ghostDotPixel  = document.getElementById('ghost-dot-pixel');
+  const status        = document.getElementById('status');
+  const zoomLabel     = document.getElementById('zoom-label');
+  const btnFit        = document.getElementById('btn-fit');
+
+  // ── Hex helpers ────────────────────────────────────────────────────────────
+  function normalizeHex(raw) {
+    const s = raw.trim().replace(/^#/, '');
+    if (/^[0-9a-fA-F]{3}$/.test(s)) {
+      return '#' + s.split('').map(c => c + c).join('').toUpperCase();
+    }
+    if (/^[0-9a-fA-F]{6}$/.test(s)) return '#' + s.toUpperCase();
+    return null;
+  }
+
+  function hexToRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function rgbToHex(r, g, b) {
+    return '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0').toUpperCase()).join('');
+  }
+
+  // ── Swatch building ────────────────────────────────────────────────────────
+  function buildSwatches() {
+    const raw = document.getElementById('hex-input').value;
+    const tokens = raw.split(/[\n,\s]+/);
+    swatchColors = tokens.map(normalizeHex).filter(Boolean);
+
+    const grid = document.getElementById('swatch-grid');
+    grid.innerHTML = '';
+
+    swatchColors.forEach(hex => {
+      const el = document.createElement('div');
+      el.className = 'swatch';
+      el.style.width  = swatchSize + 'px';
+      el.style.height = swatchSize + 'px';
+      el.style.backgroundColor = hex;
+      el.style.border = '2px solid transparent';
+
+      const lbl = document.createElement('div');
+      lbl.className = 'swatch-label';
+      lbl.textContent = hex;
+      el.appendChild(lbl);
+
+      el.addEventListener('mousedown', e => startDrag(e, hex, el));
+      grid.appendChild(el);
+    });
+
+    status.textContent = swatchColors.length + ' color' + (swatchColors.length !== 1 ? 's' : '') + ' loaded.';
+  }
+
+  function clearSwatches() {
+    swatchColors = [];
+    document.getElementById('swatch-grid').innerHTML = '';
+    document.getElementById('hex-input').value = '';
+  }
+
+  function resizeSwatches(val) {
+    swatchSize = parseInt(val);
+    document.getElementById('size-label').textContent = swatchSize + 'px';
+    document.querySelectorAll('.swatch').forEach(el => {
+      el.style.width  = swatchSize + 'px';
+      el.style.height = swatchSize + 'px';
+    });
+    ghostSwatch.style.width  = swatchSize + 'px';
+    ghostSwatch.style.height = swatchSize + 'px';
+  }
+
+  function updateBorderLabel(sliderId, labelId, val) {
+    const n = parseInt(val);
+    document.getElementById(labelId).textContent = n + 'px';
+    if (sliderId === 'inner-border') innerBorderW = n;
+    else outerBorderW = n;
+  }
+
+  // ── Image loading ──────────────────────────────────────────────────────────
+  function loadFile(input) {
+    const file = input.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    displayImage(url);
+  }
+
+  function loadUrl() {
+    const url = document.getElementById('url-input').value.trim();
+    if (!url) return;
+    displayImage(url);
+  }
+
+  function displayImage(src) {
+    const img = document.getElementById('target-image');
+    img.onload = () => {
+      imageLoaded = true;
+      imgNaturalW = img.naturalWidth;
+      imgNaturalH = img.naturalHeight;
+      img.style.width  = imgNaturalW + 'px';
+      img.style.height = imgNaturalH + 'px';
+
+      const canvas = document.getElementById('pixel-canvas');
+      canvas.width  = imgNaturalW;
+      canvas.height = imgNaturalH;
+      pixelCtx = canvas.getContext('2d');
+      pixelCtx.drawImage(img, 0, 0);
+
+      document.getElementById('drop-zone').style.display    = 'none';
+      document.getElementById('image-container').style.display = 'block';
+      canvasArea.classList.add('image-ready');
+      btnFit.style.display = '';
+      fitImage();
+      status.textContent = `Image loaded: ${imgNaturalW}×${imgNaturalH}px`;
+    };
+    img.onerror = () => { status.textContent = 'Failed to load image. Check URL or try a local file.'; };
+    img.src = src;
+  }
+
+  // ── Zoom / Pan ─────────────────────────────────────────────────────────────
+  function applyTransform() {
+    const img = document.getElementById('target-image');
+    img.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+    zoomLabel.textContent = Math.round(zoom * 100) + '%';
+    renderPins();
+  }
+
+  function fitImage() {
+    const area = canvasArea.getBoundingClientRect();
+    const padding = 24;
+    zoom = Math.min((area.width - padding) / imgNaturalW, (area.height - padding) / imgNaturalH);
+    panX = (area.width  - imgNaturalW * zoom) / 2;
+    panY = (area.height - imgNaturalH * zoom) / 2;
+    applyTransform();
+  }
+
+  window.addEventListener('resize', () => { if (imageLoaded) fitImage(); });
+
+  // Drag-and-drop image onto canvas area
+  const dropZone  = document.getElementById('drop-zone');
+  const canvasArea = document.getElementById('canvas-area');
+
+  canvasArea.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  canvasArea.addEventListener('dragleave', () => { dropZone.classList.remove('drag-over'); });
+  canvasArea.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('image/')) {
+      displayImage(URL.createObjectURL(file));
+    }
+  });
+
+  // Wheel → zoom toward cursor
+  canvasArea.addEventListener('wheel', e => {
+    if (!imageLoaded) return;
+    e.preventDefault();
+    const rect  = canvasArea.getBoundingClientRect();
+    const cx    = e.clientX - rect.left;
+    const cy    = e.clientY - rect.top;
+    // Image coordinate under cursor
+    const ix = (cx - panX) / zoom;
+    const iy = (cy - panY) / zoom;
+    const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+    zoom = Math.min(Math.max(zoom * factor, 0.05), 40);
+    panX = cx - ix * zoom;
+    panY = cy - iy * zoom;
+    applyTransform();
+  }, { passive: false });
+
+  // Left-drag → pan (only when not dragging a swatch)
+  canvasArea.addEventListener('mousedown', e => {
+    if (!imageLoaded || dragging) return;
+    if (e.button !== 0) return;
+    panning   = true;
+    panStartX = e.clientX;
+    panStartY = e.clientY;
+    panOriginX = panX;
+    panOriginY = panY;
+    canvasArea.classList.add('panning');
+    e.preventDefault();
+  });
+
+  document.addEventListener('mousemove', e => {
+    if (!panning) return;
+    panX = panOriginX + (e.clientX - panStartX);
+    panY = panOriginY + (e.clientY - panStartY);
+    applyTransform();
+  });
+
+  document.addEventListener('mouseup', e => {
+    if (!panning) return;
+    panning = false;
+    canvasArea.classList.remove('panning');
+  });
+
+  // Double-click → fit
+  canvasArea.addEventListener('dblclick', e => {
+    if (!imageLoaded || dragging) return;
+    fitImage();
+  });
+
+  // ── Pixel sampling ─────────────────────────────────────────────────────────
+  function samplePixel(clientX, clientY) {
+    if (!imageLoaded || !pixelCtx) return null;
+    // getBoundingClientRect accounts for CSS transform, giving the true screen rect
+    const rect = document.getElementById('target-image').getBoundingClientRect();
+
+    const relX = clientX - rect.left;
+    const relY = clientY - rect.top;
+
+    if (relX < 0 || relY < 0 || relX > rect.width || relY > rect.height) return null;
+
+    const px = Math.floor((relX / rect.width)  * imgNaturalW);
+    const py = Math.floor((relY / rect.height) * imgNaturalH);
+
+    const d = pixelCtx.getImageData(px, py, 1, 1).data;
+    return { hex: rgbToHex(d[0], d[1], d[2]), r: d[0], g: d[1], b: d[2] };
+  }
+
+  function closestHexDistance(hexA, hexB) {
+    const [r1,g1,b1] = hexToRgb(hexA);
+    const [r2,g2,b2] = hexToRgb(hexB);
+    return Math.sqrt((r1-r2)**2 + (g1-g2)**2 + (b1-b2)**2);
+  }
+
+  // ── Drag ───────────────────────────────────────────────────────────────────
+  function startDrag(e, hex, el) {
+    e.preventDefault();
+    dragging = true;
+    dragColor = hex;
+
+    ghostSwatch.style.width           = swatchSize + 'px';
+    ghostSwatch.style.height          = swatchSize + 'px';
+    ghostSwatch.style.backgroundColor = 'transparent';
+    ghostSwatch.style.border          = innerBorderW + 'px solid ' + hex;
+    ghostSwatch.style.outline         = outerBorderW + 'px solid transparent';
+    ghostHexLbl.textContent           = hex;
+    ghostDotSwatch.style.backgroundColor = hex;
+    ghostPixLbl.textContent           = '—';
+    ghostDotPixel.style.backgroundColor = 'transparent';
+    ghostDotPixel.style.border        = '1px solid #555';
+
+    document.body.style.cursor = 'crosshair';
+    ghost.style.display = 'flex';
+    positionGhost(e.clientX, e.clientY);
+  }
+
+  function positionGhost(cx, cy) {
+    // Center the swatch box (including outline) over the cursor
+    const half = Math.floor(swatchSize / 2) + outerBorderW;
+    ghost.style.left = (cx - half) + 'px';
+    ghost.style.top  = (cy - half) + 'px';
+  }
+
+  document.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    lastCursorX = e.clientX;
+    lastCursorY = e.clientY;
+    positionGhost(e.clientX, e.clientY);
+
+    // Keep border widths current (user may adjust sliders while dragging)
+    ghostSwatch.style.borderWidth  = innerBorderW + 'px';
+    ghostSwatch.style.outlineWidth = outerBorderW + 'px';
+    ghostSwatch.style.width  = swatchSize + 'px';
+    ghostSwatch.style.height = swatchSize + 'px';
+
+    lastPixel = samplePixel(e.clientX, e.clientY);
+    if (lastPixel) {
+      ghostSwatch.style.borderColor  = dragColor;
+      ghostSwatch.style.outlineColor = lastPixel.hex;
+      ghostPixLbl.textContent        = lastPixel.hex;
+      ghostDotPixel.style.backgroundColor = lastPixel.hex;
+      ghostDotPixel.style.border    = 'none';
+    } else {
+      ghostSwatch.style.borderColor  = dragColor;
+      ghostSwatch.style.outlineColor = 'transparent';
+      ghostPixLbl.textContent        = '—';
+      ghostDotPixel.style.backgroundColor = 'transparent';
+      ghostDotPixel.style.border    = '1px solid #555';
+    }
+  });
+
+  document.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = false;
+    ghost.style.display = 'none';
+    document.body.style.cursor = '';
+    dragColor = null;
+    lastPixel = null;
+  });
+
+  // ── Pins ───────────────────────────────────────────────────────────────────
+  function imageCoordFromClient(clientX, clientY) {
+    const rect = document.getElementById('target-image').getBoundingClientRect();
+    return {
+      ix: (clientX - rect.left) / rect.width  * imgNaturalW,
+      iy: (clientY - rect.top)  / rect.height * imgNaturalH
+    };
+  }
+
+  function renderPins() {
+    const areaRect = canvasArea.getBoundingClientRect();
+    pins.forEach(pin => {
+      const sx = panX + pin.ix * zoom;
+      const sy = panY + pin.iy * zoom;
+      pin.el.style.left = sx + 'px';
+      pin.el.style.top  = sy + 'px';
+    });
+  }
+
+  function placePin() {
+    if (!dragging || !lastPixel) return;
+    const { ix, iy } = imageCoordFromClient(lastCursorX, lastCursorY);
+    pinCounter++;
+    const id = pinCounter;
+    const swatchHex = dragColor;
+    const imageHex  = lastPixel.hex;
+
+    // Pin marker in overlay
+    const el = document.createElement('div');
+    el.className = 'pin';
+    el.style.backgroundColor = swatchHex;
+    el.textContent = id;
+
+    const tip = document.createElement('div');
+    tip.className = 'pin-tooltip';
+    tip.textContent = swatchHex + ' / ' + imageHex;
+    el.appendChild(tip);
+
+    pinOverlay.appendChild(el);
+
+    const pin = { id, ix, iy, swatchHex, imageHex, el };
+    pins.push(pin);
+    renderPins();
+
+    // Pair row in sidebar
+    addPairRow(pin);
+    pairsWrapper.style.display = '';
+
+    status.textContent = `Pin ${id} placed — ${swatchHex} / ${imageHex}`;
+  }
+
+  function addPairRow(pin) {
+    const row = document.createElement('div');
+    row.className = 'pair-row';
+    row.id = 'pair-' + pin.id;
+
+    const idx = document.createElement('span');
+    idx.className = 'pair-index';
+    idx.textContent = pin.id;
+
+    const dot1 = document.createElement('div');
+    dot1.className = 'pair-dot';
+    dot1.style.backgroundColor = pin.swatchHex;
+
+    const hex1 = document.createElement('span');
+    hex1.className = 'pair-hex';
+    hex1.textContent = pin.swatchHex;
+
+    const arrow = document.createElement('span');
+    arrow.className = 'pair-arrow';
+    arrow.textContent = '→';
+
+    const dot2 = document.createElement('div');
+    dot2.className = 'pair-dot';
+    dot2.style.backgroundColor = pin.imageHex;
+
+    const hex2 = document.createElement('span');
+    hex2.className = 'pair-hex';
+    hex2.textContent = pin.imageHex;
+
+    const rm = document.createElement('button');
+    rm.className = 'pair-remove';
+    rm.textContent = '✕';
+    rm.title = 'Remove pin';
+    rm.onclick = () => removePin(pin.id);
+
+    row.append(idx, dot1, hex1, arrow, dot2, hex2, rm);
+    pairsList.appendChild(row);
+  }
+
+  function removePin(id) {
+    const idx = pins.findIndex(p => p.id === id);
+    if (idx === -1) return;
+    pins[idx].el.remove();
+    pins.splice(idx, 1);
+    const row = document.getElementById('pair-' + id);
+    if (row) row.remove();
+    if (!pins.length) pairsWrapper.style.display = 'none';
+  }
+
+  function clearPins() {
+    pins.forEach(p => p.el.remove());
+    pins = [];
+    pairsList.innerHTML = '';
+    pairsWrapper.style.display = 'none';
+  }
+
+  // Spacebar while dragging → place pin
+  document.addEventListener('keydown', e => {
+    if (e.code !== 'Space' || !dragging) return;
+    e.preventDefault();
+    placePin();
+  });
+
+  // ── Reset & Save ───────────────────────────────────────────────────────────
+  function resetAll() {
+    imageLoaded = false;
+    pixelCtx    = null;
+    zoom = 1; panX = 0; panY = 0;
+    panning = false;
+    const img = document.getElementById('target-image');
+    img.src = '';
+    img.style.transform = '';
+    document.getElementById('image-container').style.display = 'none';
+    document.getElementById('drop-zone').style.display       = 'flex';
+    document.getElementById('url-input').value  = '';
+    document.getElementById('file-input').value = '';
+    canvasArea.classList.remove('image-ready', 'panning');
+    btnFit.style.display = 'none';
+    zoomLabel.textContent = '';
+    pinCounter = 0;
+    clearPins();
+    clearSwatches();
+    status.textContent = 'Reset. Load an image to begin.';
+  }
+
+  function savePalette() {
+    if (!swatchColors.length) {
+      status.textContent = 'No colors to save.';
+      return;
+    }
+
+    const size = 60;
+    const pad  = 4;
+    const cols = Math.min(swatchColors.length, 10);
+    const rows = Math.ceil(swatchColors.length / cols);
+    const w    = cols * (size + pad) + pad;
+    const h    = rows * (size + pad) + pad;
+
+    const canvas  = document.createElement('canvas');
+    canvas.width  = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(0, 0, w, h);
+
+    swatchColors.forEach((hex, i) => {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const x   = pad + col * (size + pad);
+      const y   = pad + row * (size + pad);
+      ctx.fillStyle = hex;
+      ctx.fillRect(x, y, size, size);
+      ctx.fillStyle = '#ffffff88';
+      ctx.font = '9px monospace';
+      ctx.fillText(hex, x + 2, y + size - 3);
+    });
+
+    const link  = document.createElement('a');
+    link.href   = canvas.toDataURL('image/png');
+    link.download = 'palette.png';
+    link.click();
+    status.textContent = 'Palette saved as palette.png';
+  }
+</script>
+</body>
+</html>
